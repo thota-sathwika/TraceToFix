@@ -1,82 +1,175 @@
-Workflow: An engineer investigates a bug report, searches a large repository, reviews a proposed code change, and runs checks.
-Input: A natural-language issue or error trace plus a repository of 50,000+ lines and its check command.
-Action: Retrieve relevant code with SIE, inspect files, propose a patch, and run approved checks in the target checkout.
-Proof: Show retrieved files, tool-call logs, actual check output, three end-to-end cases, a measured comparison, and one blocked unsafe action or uncertainty case.
-
 # TraceToFix
 
-**From error trace to verified fix.**
+**An evidence-first agent for investigating bugs in large codebases.**
 
-TraceToFix is an Agentic Engineering project for the Infer-a-Thon. It takes a bug report and a real code repository, finds likely relevant code with Superlinked Inference Engine (SIE), proposes a focused change through tools, and checks the result with the repository's own verification command.
+TraceToFix takes a bug report or error description, searches a code repository with Superlinked Inference Engine (SIE), inspects relevant source and tests, and explains what the evidence supports. Its command-line agent can also propose a patch and run an approved test command. A local web interface makes read-only investigations easier to follow.
 
-Superlinked has permission to republish this project as an example.
+> **Current status:** Working prototype demonstrated on Django. The web interface is read-only. Patch and test actions are available in the CLI and require explicit approval. The demo investigation described below did not run Django tests or change Django source.
 
-## First milestone
+## Problem and solution
 
-Verify SIE access using `quickstart.py`. The script reads `SIE_API_KEY` from the environment; never place the key in source code or commit it.
+When a bug report arrives, an engineer often has to search a large repository, identify related tests, and trace how the behavior works before making a change. TraceToFix uses semantic retrieval to narrow the search, then uses bounded tools to inspect candidate files and report its reasoning with paths and line numbers. If the evidence is incomplete, the agent should say so instead of inventing a fix.
 
-## SIE code retrieval prototype
+## Features
 
-`src/tracetofix/retrieval.py` indexes supported source and documentation files with SIE embeddings, saves the vectors under TraceToFix's `.cache/` folder, and ranks chunks for a bug report using cosine similarity. It skips common generated and dependency folders and never writes to the target repository.
+- Index source and documentation files with SIE embeddings.
+- Retrieve semantically relevant code chunks and rank them locally with cosine similarity.
+- Search Python test files for focused keywords to find additional test evidence.
+- Read bounded line ranges from files inside the selected repository.
+- Show retrieved paths, line ranges, and snippets as evidence cards in the local website.
+- In the CLI, propose a unified diff and run only the configured Django `auth_tests` suite, with user approval.
+- Keep generated indexes, the Python virtual environment, and the Django demo checkout out of Git.
 
-From this folder, index a real repository:
+The website is read-only: it cannot run tests or apply patches. The CLI applies an approved patch to the selected target checkout after `git apply --check`; it does not create an isolated worktree yet.
 
-```powershell
-.\.venv\Scripts\python.exe .\src\tracetofix\retrieval.py index "C:\path\to\your\repository"
+## How it works
+
+```mermaid
+flowchart LR
+    Repo[Local code repository] --> Indexer[TraceToFix indexer]
+    Indexer --> SIEEmbed[SIE embedding API]
+    SIEEmbed --> LocalIndex[Local JSON index]
+    Issue[Bug report] --> Interface[Local website or CLI]
+    Interface --> Agent[Python agent]
+    Agent --> SIEChat[SIE tool-calling model]
+    SIEChat --> Agent
+    Agent --> LocalIndex
+    Agent --> Repo
+    Agent --> Report[Evidence-backed report]
+    Agent -->|CLI with approval| Patch[Patch or test action]
 ```
 
-Search it with a bug report:
+**Data handling:** Indexing sends supported source chunks to SIE for embeddings and stores vectors plus source excerpts in `.cache/trace_index.json` locally. During an investigation, the issue and retrieved excerpts are sent to SIE for inference. The website binds to `127.0.0.1`, and the API key is read by the local server from `SIE_API_KEY`; it is not sent to the browser. Do not commit API keys or generated indexes.
 
-```powershell
-.\.venv\Scripts\python.exe .\src\tracetofix\retrieval.py search "Login fails after the session token refreshes"
+## Demo walkthrough
+
+The current example asks whether logging in as another user clears the previous authenticated session.
+
+1. SIE indexed **8,892 Django source chunks**.
+2. TraceToFix found the synchronous and asynchronous login paths in `django/contrib/auth/__init__.py`. The synchronous path calls `request.session.flush()` when the session belongs to a different user; the async path calls `aflush()`.
+3. It found `test_session_key_flushed_on_login` in `tests/auth_tests/test_views.py`, which logs in as one user, logs in as `staff`, and asserts that the session key changed.
+4. The session backend's `flush()` clears session data, deletes the old session, and resets the session key.
+
+This is source and test inspection only. Django tests were **not run**, and no Django source was changed in this demo.
+
+## Technology
+
+| Component | Purpose |
+| --- | --- |
+| Python 3.12+ | Agent, indexer, and local web server |
+| `sie-sdk` | SIE embeddings and tool-calling model requests |
+| NumPy | Local cosine-similarity ranking |
+| SIE embedding model | `Snowflake/snowflake-arctic-embed-l-v2.0` |
+| SIE chat model | `Qwen/Qwen3.5-4B` |
+| HTML, CSS, JavaScript | Local read-only web interface |
+| Django | Sample repository for the demo |
+
+## Project structure
+
+```text
+TraceToFix/
+├── src/tracetofix/
+│   ├── agent.py       # Tool-calling investigation loop and guarded CLI actions
+│   ├── retrieval.py   # Repository chunking, SIE indexing, and local ranking
+│   └── web.py         # Local read-only website and evidence cards
+├── quickstart.py      # Minimal SIE connection example
+├── requirements.txt  # Python dependency list
+├── demo/django/       # Local Django checkout; excluded from Git
+└── .cache/            # Local embedding index; excluded from Git
 ```
 
-The default index is `.cache/trace_index.json`. Keep it local; it contains source excerpts and embeddings from the indexed repository.
+## Getting started
 
-## Run the guarded agent
+### Requirements
 
-The agent uses SIE's tool-calling chat model to search the index, read bounded file excerpts, propose a unified diff, and run only the Django `auth_tests` suite. Test runs require typing `RUN`; a patch is applied only after it passes `git apply --check` and you type `APPLY`. It has no arbitrary shell tool.
+- Windows with PowerShell (commands below), or adapt the Python commands for another operating system.
+- Python 3.12 or newer.
+- A Superlinked account, an SIE API key with inference access, and available credits.
+- Git, for downloading the project and Django.
 
-Example investigation:
+### 1. Clone TraceToFix and install dependencies
 
 ```powershell
-.\.venv\Scripts\python.exe .\src\tracetofix\agent.py "Check that logging in as a different user flushes the previous authenticated session. Find the implementation and tests; propose a minimal patch only if the behavior is missing."
+git clone https://github.com/thota-sathwika/TraceToFix.git
+cd TraceToFix
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-The default target is `demo/django`, and the default index is `.cache/trace_index.json`.
+### 2. Set your SIE key in PowerShell
 
-## Open the local website demo
+Enter the key at the hidden prompt. Keep it out of source files, screenshots, and Git commits.
 
-The website is a local, read-only interface for running an investigation. It uses the same SIE index and Django demo as the command-line agent. After each run, it displays evidence cards with retrieved file paths, line ranges, and snippets. The browser cannot run tests or apply patches; use the CLI for approval-based patch and test workflows.
+```powershell
+$secureKey = Read-Host "SIE API key" -AsSecureString
+$env:SIE_API_KEY = [System.Net.NetworkCredential]::new("", $secureKey).Password
+```
 
-In PowerShell, from the TraceToFix folder, start the local server:
+The environment variable is available only in this PowerShell session and its child processes. Set it again if you open a new terminal.
+
+### 3. Add the Django demo checkout
+
+The Django source is intentionally excluded from this repository. Clone it locally:
+
+```powershell
+New-Item -ItemType Directory -Force .\demo | Out-Null
+git clone --depth 1 https://github.com/django/django.git .\demo\django
+```
+
+### 4. Build the local SIE index
+
+```powershell
+.\.venv\Scripts\python.exe .\src\tracetofix\retrieval.py index .\demo\django
+```
+
+The indexer reads supported source and documentation files, chunks them into line-addressable sections, and requests embeddings from SIE. This uses SIE credits and may take time on the first run. The index is saved at `.cache/trace_index.json`.
+
+### 5. Run the website
 
 ```powershell
 .\.venv\Scripts\python.exe .\src\tracetofix\web.py
 ```
 
-Open `http://127.0.0.1:8000` in your browser. Keep the server's PowerShell window open while using the page; press `Ctrl+C` there to stop it. The server binds only to your own computer. Make sure `SIE_API_KEY` is set in that same PowerShell session before starting the server. The issue and retrieved code excerpts are sent to the SIE API for inference; the API key is read by the local server and is not sent to the browser.
+Open <http://127.0.0.1:8000>, enter an issue or choose an example, then select **Investigate issue**. The first inference request may take a minute. The page displays the agent trace and evidence cards. Press `Ctrl+C` in PowerShell to stop the local server.
 
-## Current demo result
+## Command-line workflows
 
-The current demo investigates whether logging in as another user clears the previous authenticated session:
+### Read-only investigation
 
-- SIE indexed 8,892 Django source chunks.
-- TraceToFix found the synchronous and asynchronous login implementation in `django/contrib/auth/__init__.py`, which flushes a session when it belongs to a different user.
-- It found `test_user_switch_forces_new_login` and its async counterpart in `tests/auth_tests/test_remote_user.py`. Each authenticates as `knownuser`, changes the `REMOTE_USER` header, and checks that the current user is no longer `knownuser`.
-- Those tests demonstrate a user identity switch, but do not directly assert that old session-only data was deleted.
-- No Django tests were run and no Django files were changed during this investigation.
+```powershell
+.\.venv\Scripts\python.exe .\src\tracetofix\agent.py "Check whether logging in as a different user clears the previous session. Find the implementation and relevant tests. Explain what the tests prove; do not run tests or propose a patch." --read-only
+```
 
-This case demonstrates retrieval, file inspection, and evidence-based reporting. It does not yet demonstrate a patch being applied or a test run.
+### Search the index directly
 
-## Next demo milestones
+```powershell
+.\.venv\Scripts\python.exe .\src\tracetofix\retrieval.py search "Login fails after the session token refreshes"
+```
 
-1. Capture this run as a short terminal recording or screenshots, including the question, tool calls, and final evidence report.
-2. Demonstrate one case where the agent proposes a patch, review the diff, and approve a relevant test run.
-3. Demonstrate one case where the evidence is incomplete and the agent reports uncertainty without guessing.
-4. Compare SIE retrieval with a simple keyword-search baseline and record retrieval quality and time.
-5. Add a license before publishing the repository.
+### Approval-gated actions
+
+The CLI can propose a patch and run the Django `auth_tests` suite. Review any proposed diff. Type `APPLY` only if you want the patch applied to the target checkout. Type `RUN` only if you want the configured tests to execute. Press Enter at either prompt to cancel. The agent has no arbitrary shell tool.
+
+## Evaluation plan
+
+The prototype has one demonstrated Django investigation. To evaluate it for the Infer-a-Thon, the next measurements are:
+
+1. Demonstrate one case where a patch is proposed and an approved test run produces visible output.
+2. Demonstrate one case where the existing behavior is already correct.
+3. Demonstrate one case where evidence is incomplete and the agent reports uncertainty.
+4. Compare SIE retrieval with a keyword-search baseline using the same issues; record relevant-file recall and elapsed time.
+5. Record tool-call traces and one example of a requested unsafe or unapproved action being blocked.
+
+These cases and measurements are planned; they are not claimed as completed results.
+
+## Acknowledgements
+
+Built for the Infer-a-Thon Agentic Engineering track. Superlinked has permission to republish this project as an example.
+
+## Author
+
+Thota Sathwika · [@thota-sathwika](https://github.com/thota-sathwika)
 
 ## License
 
-Choose MIT or Apache-2.0 before publishing. Do not publish until the license is added and the repository contents are ready for public release.
+No license file has been added yet. Choose a license before granting others permission to reuse or redistribute this project.
