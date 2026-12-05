@@ -59,6 +59,11 @@ PAGE = r"""<!doctype html>
     button { border:0; border-radius:11px; padding:12px 18px; color:#081322; background:linear-gradient(110deg,#a9caff,#83e2bf); font-weight:750; cursor:pointer; }
     button:disabled { cursor:wait; opacity:.65; }
     .notice { max-width:820px; margin:14px auto 0; color:#a7b6ce; font-size:12px; text-align:left; }
+    .sie-details { display:grid; grid-template-columns:1fr 1fr; gap:12px; max-width:820px; margin:14px auto 0; }
+    .sie-item { padding:13px 15px; border:1px solid #2a3b58; border-radius:12px; background:#101a2cdd; }
+    .sie-label { display:block; margin-bottom:5px; color:var(--green); font-size:11px; font-weight:750; letter-spacing:.08em; text-transform:uppercase; }
+    .sie-item code { color:#e0ebfa; font-size:12px; overflow-wrap:anywhere; }
+    .sie-item p { margin:5px 0 0; color:var(--muted); font-size:12px; }
     .result { display:none; max-width:820px; margin:22px auto 0; overflow:hidden; }
     .result-head { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid var(--line); color:#d9e5f7; font-size:13px; font-weight:700; }
     #status { color:var(--blue); font-weight:500; }
@@ -72,7 +77,7 @@ PAGE = r"""<!doctype html>
     .spinner { display:inline-block; width:11px; height:11px; margin-right:7px; border:2px solid #4b6080; border-top-color:#a9caff; border-radius:50%; animation:spin .8s linear infinite; vertical-align:-1px; }
     @keyframes spin { to { transform:rotate(360deg) } }
     footer { margin:44px auto 0; color:#7f90ab; font-size:12px; text-align:center; }
-    @media(max-width:600px) { header{margin-bottom:54px} .badge{display:none} form{padding:16px} .actions{align-items:flex-start; flex-direction:column} button{width:100%} }
+    @media(max-width:600px) { header{margin-bottom:54px} .badge{display:none} form{padding:16px} .actions{align-items:flex-start; flex-direction:column} button{width:100%} .sie-details{grid-template-columns:1fr} }
   </style>
 </head>
 <body>
@@ -94,6 +99,10 @@ PAGE = r"""<!doctype html>
       </div>
       <div class="actions"><span class="hint">Repository: Django demo · The first SIE request may take a minute.</span><button id="submit" type="submit">Investigate issue&nbsp; →</button></div>
     </form>
+    <section class="sie-details" aria-label="Superlinked model usage">
+      <article class="sie-item"><span class="sie-label">SIE semantic search · encode</span><code>Snowflake/snowflake-arctic-embed-l-v2.0</code><p>Embeds code chunks and search queries to find related files.</p></article>
+      <article class="sie-item"><span class="sie-label">SIE agent · tool calling</span><code>Qwen/Qwen3.5-4B</code><p>Chooses search and file-reading tools, then writes the evidence report.</p></article>
+    </section>
     <p class="notice">Read-only demo: this page cannot run tests or apply code changes. Your issue and retrieved code excerpts are sent to the SIE API for inference; your API key stays in the local server environment.</p>
     <section class="card result" id="evidence-panel" aria-live="polite">
       <div class="result-head"><span>Evidence retrieved</span><span id="evidence-count"></span></div>

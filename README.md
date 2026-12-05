@@ -22,6 +22,17 @@ When a bug report arrives, an engineer often has to search a large repository, i
 
 The website is read-only: it cannot run tests or apply patches. The CLI applies an approved patch to the selected target checkout after `git apply --check`; it does not create an isolated worktree yet.
 
+## Superlinked SIE integration
+
+SIE is used for both semantic code retrieval and the agent's tool-calling loop:
+
+| SIE model | Operation | Where it is used | What it does |
+| --- | --- | --- | --- |
+| `Snowflake/snowflake-arctic-embed-l-v2.0` | `encode` | `src/tracetofix/retrieval.py` — `index_repository()` and `retrieve()` | Embeds repository chunks during indexing and the issue/search query during retrieval. The query vector is compared with the local vectors using cosine similarity. |
+| `Qwen/Qwen3.5-4B` | `chat_completions` with tools | `src/tracetofix/agent.py` — `run_agent()` | Chooses when to search or read files and produces the final investigation report from retrieved evidence. |
+
+The local website in `src/tracetofix/web.py` starts the same agent in read-only mode. Opening the page does not call SIE; submitting an investigation does. The code performs actual SIE inference requests, not just a mention of the service.
+
 ## How it works
 
 ```mermaid
