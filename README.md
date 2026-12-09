@@ -90,7 +90,6 @@ TraceToFix/
 │   └── web.py         # Local read-only website and evidence cards
 ├── quickstart.py      # Minimal SIE connection example
 ├── scripts/package_vercel_demo.py # Build the small hosted demo index
-├── DEMO_VIDEO_SCRIPT.md # Short submission recording checklist
 ├── requirements.txt  # Python dependency list
 ├── demo/django/       # Local Django checkout; excluded from Git
 ├── demo/vercel_sample/ # Small licensed Django sample for Vercel
