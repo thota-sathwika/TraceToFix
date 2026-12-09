@@ -207,7 +207,3 @@ Built for the Infer-a-Thon Agentic Engineering track. Superlinked has permission
 ## Author
 
 Thota Sathwika · [@thota-sathwika](https://github.com/thota-sathwika)
-
-## License
-
-No license file has been added yet. Choose a license before granting others permission to reuse or redistribute this project.
