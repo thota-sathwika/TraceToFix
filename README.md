@@ -206,3 +206,9 @@ Built for the Infer-a-Thon Agentic Engineering track. Superlinked has permission
 ## Author
 
 Thota Sathwika · [@thota-sathwika](https://github.com/thota-sathwika)
+
+## Project links
+
+- **YouTube demo:** [Watch TraceToFix](https://youtu.be/cYiBRV_7NJU)
+- **Live demo:** [trace-to-fix-gamma.vercel.app](https://trace-to-fix-gamma.vercel.app/)
+- **GitHub repository:** [github.com/thota-sathwika/TraceToFix](https://github.com/thota-sathwika/TraceToFix)
