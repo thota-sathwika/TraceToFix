@@ -82,6 +82,7 @@ For a short recording plan that demonstrates the real SIE calls and results, see
 ```text
 TraceToFix/
 ├── api/investigate.py # Read-only Vercel Function
+├── pyproject.toml     # Explicit Vercel Python function entrypoint
 ├── public/index.html  # Browser interface
 ├── src/tracetofix/
 │   ├── agent.py       # Tool-calling investigation loop and guarded CLI actions
