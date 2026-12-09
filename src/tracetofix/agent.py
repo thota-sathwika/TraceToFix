@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from sie_sdk import SIEClient
 
@@ -24,6 +24,7 @@ MAX_FILE_LINES = 80
 MAX_PATCH_CHARS = 30_000
 ALLOWED_TEST_LABELS = {"auth_tests"}
 READ_ONLY_TOOL_NAMES = {"search_repository", "search_test_text", "read_source_file"}
+BUNDLED_REPOSITORY_MARKER = "__TRACE_TO_FIX_BUNDLED_DEMO__"
 
 SYSTEM_PROMPT = """You are TraceToFix, a cautious software engineering agent.
 Investigate the user's issue in the supplied repository. Search before reading
@@ -340,14 +341,34 @@ def _compact_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return prefix + [item for group in groups[-3:] for item in group]
 
 
-def run_agent(repo: Path, index_path: Path, issue: str, *, read_only: bool = False) -> None:
+def run_agent(
+    repo: Path,
+    index_path: Path,
+    issue: str,
+    *,
+    read_only: bool = False,
+    allow_bundled_index: bool = False,
+    max_rounds: int = MAX_ROUNDS,
+    output_stream: TextIO | None = None,
+) -> None:
+    output_stream = output_stream or sys.stdout
+
+    def emit(*values: object, sep: str = " ") -> None:
+        print(*values, sep=sep, file=output_stream)
+
+    if not 1 <= max_rounds <= MAX_ROUNDS:
+        raise ValueError(f"max_rounds must be between 1 and {MAX_ROUNDS}.")
     repo = repo.resolve()
     if not repo.is_dir():
         raise SystemExit(f"Repository folder not found: {repo}")
     if not index_path.is_file():
         raise SystemExit(f"SIE index not found: {index_path}. Run retrieval.py index first.")
     index_meta = json.loads(index_path.read_text(encoding="utf-8"))
-    if Path(index_meta.get("repository", "")).resolve() != repo:
+    indexed_repository = index_meta.get("repository", "")
+    is_bundled_index = indexed_repository == BUNDLED_REPOSITORY_MARKER
+    if is_bundled_index and not (read_only and allow_bundled_index):
+        raise SystemExit("The bundled demo index is permitted only for an explicitly read-only run.")
+    if not is_bundled_index and Path(indexed_repository).resolve() != repo:
         raise SystemExit("The SIE index was built from a different repository. Re-index this repo first.")
 
     client = SIEClient(base_url="https://api.superlinked.com")
@@ -372,10 +393,10 @@ def run_agent(repo: Path, index_path: Path, issue: str, *, read_only: bool = Fal
     ]
 
     try:
-        for round_number in range(1, MAX_ROUNDS + 1):
-            print(f"\nAgent round {round_number}/{MAX_ROUNDS}...")
+        for round_number in range(1, max_rounds + 1):
+            emit(f"\nAgent round {round_number}/{max_rounds}...")
             messages = _compact_history(messages)
-            final_round = round_number == MAX_ROUNDS
+            final_round = round_number == max_rounds
             if final_round:
                 messages.append({
                     "role": "user",
@@ -401,8 +422,8 @@ def run_agent(repo: Path, index_path: Path, issue: str, *, read_only: bool = Fal
             message = choice["message"]
             calls = message.get("tool_calls") or []
             if not calls:
-                print("\nTraceToFix report:\n")
-                print(message.get("content") or "The model returned no final text.")
+                emit("\nTraceToFix report:\n")
+                emit(message.get("content") or "The model returned no final text.")
                 break
 
             messages.append(message)
@@ -413,7 +434,7 @@ def run_agent(repo: Path, index_path: Path, issue: str, *, read_only: bool = Fal
                     args = json.loads(raw_args)
                     if not isinstance(args, dict):
                         raise ValueError("Tool arguments must be a JSON object.")
-                    print(f"Tool requested: {name}")
+                    emit(f"Tool requested: {name}")
                     if read_only and name not in READ_ONLY_TOOL_NAMES:
                         result = "Blocked: this run is read-only; tests and patch tools are unavailable."
                     elif name == "search_repository":
@@ -443,7 +464,7 @@ def run_agent(repo: Path, index_path: Path, issue: str, *, read_only: bool = Fal
                 except (ValueError, TypeError, KeyError, json.JSONDecodeError) as error:
                     result = f"Tool call rejected: {error}"
                 if read_only:
-                    print("TRACE_EVENT:" + json.dumps({
+                    emit("TRACE_EVENT:" + json.dumps({
                         "tool": name,
                         "arguments": args,
                         "result": str(result),
@@ -454,7 +475,7 @@ def run_agent(repo: Path, index_path: Path, issue: str, *, read_only: bool = Fal
                     "content": str(result),
                 })
         else:
-            print("\nStopped at the round limit; no further tool calls were run.")
+            emit("\nStopped at the round limit; no further tool calls were run.")
     finally:
         client.close()
 

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/investigate.py": {
+      "maxDuration": 300,
+      "includeFiles": "demo/vercel_sample/**",
+      "excludeFiles": "{.cache/**,.venv/**,demo/django/**,work/**}"
+    }
+  },
+  "outputDirectory": "public"
+}

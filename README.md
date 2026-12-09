@@ -20,7 +20,7 @@ When a bug report arrives, an engineer often has to search a large repository, i
 - In the CLI, propose a unified diff and run only the configured Django `auth_tests` suite, with user approval.
 - Keep generated indexes, the Python virtual environment, and the Django demo checkout out of Git.
 
-The website is read-only: it cannot run tests or apply patches. The CLI applies an approved patch to the selected target checkout after `git apply --check`; it does not create an isolated worktree yet.
+The website is read-only: it cannot run tests or apply patches. The CLI applies an approved patch to the selected target checkout after `git apply --check`; it does not create an isolated worktree yet. The local website uses the full Django checkout and index. The Vercel-hosted website uses a small bundled Django sample so the full local checkout and its 205 MB index do not need to be deployed.
 
 ## Superlinked SIE integration
 
@@ -31,7 +31,7 @@ SIE is used for both semantic code retrieval and the agent's tool-calling loop:
 | `Snowflake/snowflake-arctic-embed-l-v2.0` | `encode` | `src/tracetofix/retrieval.py` — `index_repository()` and `retrieve()` | Embeds repository chunks during indexing and the issue/search query during retrieval. The query vector is compared with the local vectors using cosine similarity. |
 | `Qwen/Qwen3.5-4B` | `chat_completions` with tools | `src/tracetofix/agent.py` — `run_agent()` | Chooses when to search or read files and produces the final investigation report from retrieved evidence. |
 
-The local website in `src/tracetofix/web.py` starts the same agent in read-only mode. Opening the page does not call SIE; submitting an investigation does. The code performs actual SIE inference requests, not just a mention of the service.
+The local website in `src/tracetofix/web.py` and the Vercel function in `api/investigate.py` start the agent in read-only mode. Opening either page does not call SIE; submitting an investigation does. The code performs actual SIE inference requests, not just a mention of the service.
 
 ## How it works
 
@@ -81,14 +81,18 @@ For a short recording plan that demonstrates the real SIE calls and results, see
 
 ```text
 TraceToFix/
+├── api/investigate.py # Read-only Vercel Function
+├── public/index.html  # Browser interface
 ├── src/tracetofix/
 │   ├── agent.py       # Tool-calling investigation loop and guarded CLI actions
 │   ├── retrieval.py   # Repository chunking, SIE indexing, and local ranking
 │   └── web.py         # Local read-only website and evidence cards
 ├── quickstart.py      # Minimal SIE connection example
+├── scripts/package_vercel_demo.py # Build the small hosted demo index
 ├── DEMO_VIDEO_SCRIPT.md # Short submission recording checklist
 ├── requirements.txt  # Python dependency list
 ├── demo/django/       # Local Django checkout; excluded from Git
+├── demo/vercel_sample/ # Small licensed Django sample for Vercel
 └── .cache/            # Local embedding index; excluded from Git
 ```
 
@@ -145,6 +149,25 @@ The indexer reads supported source and documentation files, chunks them into lin
 ```
 
 Open <http://127.0.0.1:8000>, enter an issue or choose an example, then select **Investigate issue**. The first inference request may take a minute. The page displays the agent trace and evidence cards. Press `Ctrl+C` in PowerShell to stop the local server.
+
+## Deploy the read-only demo to Vercel
+
+The hosted demo uses `demo/vercel_sample/`, a small subset of Django plus four precomputed SIE vectors. The live request embeds the user's query with `Snowflake/snowflake-arctic-embed-l-v2.0`, ranks those vectors locally, and uses `Qwen/Qwen3.5-4B` for up to five agent rounds. It does not bundle the full local index. The sample vectors are selected from the existing local index; packaging them makes no additional SIE embedding calls.
+
+To regenerate the hosted sample, first clone Django and build the full local index using the steps above, then run:
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\package_vercel_demo.py
+```
+
+To deploy:
+
+1. Commit and push the project to GitHub.
+2. In Vercel, import `thota-sathwika/TraceToFix`. Choose **Other** as the framework preset, keep the repository root as the project root, and set the output directory to `public`.
+3. In Vercel project settings, add a newly rotated `SIE_API_KEY` as a server-side environment variable for Preview and Production. Use a dedicated SIE key with inference permission and a low spend limit. Never put the key in the repository or browser code.
+4. Deploy or redeploy. Vercel serves `public/index.html`; `api/investigate.py` handles `/api/investigate`. `vercel.json` sets the function's maximum duration to 300 seconds.
+
+Each submitted investigation makes SIE inference calls and uses your SIE account credits. Opening the page alone does not call SIE. The issue and retrieved code excerpts are sent to SIE for inference. The hosted demo is read-only and uses the small bundled sample; full-repository indexing remains a local workflow.
 
 ## Command-line workflows
 
