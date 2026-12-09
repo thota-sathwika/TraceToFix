@@ -63,6 +63,8 @@ The current example asks whether logging in as another user clears the previous 
 
 This is source and test inspection only. Django tests were **not run**, and no Django source was changed in this demo.
 
+For a short recording plan that demonstrates the real SIE calls and results, see [DEMO_VIDEO_SCRIPT.md](DEMO_VIDEO_SCRIPT.md).
+
 ## Technology
 
 | Component | Purpose |
@@ -84,6 +86,7 @@ TraceToFix/
 │   ├── retrieval.py   # Repository chunking, SIE indexing, and local ranking
 │   └── web.py         # Local read-only website and evidence cards
 ├── quickstart.py      # Minimal SIE connection example
+├── DEMO_VIDEO_SCRIPT.md # Short submission recording checklist
 ├── requirements.txt  # Python dependency list
 ├── demo/django/       # Local Django checkout; excluded from Git
 └── .cache/            # Local embedding index; excluded from Git

@@ -1,1 +1,2 @@
 sie-sdk
+numpy>=1.26
