@@ -2,8 +2,6 @@
 
 **An evidence-first agent for investigating bugs in large codebases.**
 
-**Try the live demo:** [trace-to-fix-gamma.vercel.app](https://trace-to-fix-gamma.vercel.app) · **Source code:** [github.com/thota-sathwika/TraceToFix](https://github.com/thota-sathwika/TraceToFix)
-
 TraceToFix takes a bug report or error description, searches a code repository with Superlinked Inference Engine (SIE), inspects relevant source and tests, and explains what the evidence supports. Its command-line agent can also propose a patch and run an approved test command. A local web interface makes read-only investigations easier to follow.
 
 > **Current status:** Working prototype demonstrated on Django. The web interface is read-only. Patch and test actions are available in the CLI and require explicit approval. The demo investigation described below did not run Django tests or change Django source.
